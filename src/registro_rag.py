@@ -27,6 +27,7 @@ Respuesta:
 #cada 4 caracteres se gastan app 1 token
 def aprox_tokens(texto: str) -> int:
     return len(texto) // 4
+# OJO: esto es solo estimación. El dato oficial del Core 28 es usage_metadata, no esto.
 
 #Latencia
 @contextmanager #Administrador de contexto
@@ -82,6 +83,7 @@ def registrar_consulta(vectorstore, pregunta: str, k: int = 3) -> dict:
     #Etapa 3: Generación de la respuesta con Gemini
     with medir(tiempos, "generacion"):
         respuesta = chat_model.invoke(prompt)
+        
 
     #respuesta tiene usage_metadata -> tokens se gastaron.
     #respuesta["usage_metadata"]["input_tokens"], respuesta["usage_metadata"]["output_tokens"]
@@ -106,16 +108,16 @@ def registrar_consulta(vectorstore, pregunta: str, k: int = 3) -> dict:
         "k": k,
         "respuesta_generada": respuesta.content,
         "citas_disponibles": citas,
-        "tiempo_ms": {etapa: round(seg * 1000, 2) for etapa, seg in tiempos.items()},
+        "tiempos_ms": {etapa: round(seg * 1000, 2) for etapa, seg in tiempos.items()},
         "tiempo_total_ms": round(sum(tiempos.values()) * 1000, 2),
         "factor_crecimiento": f"{factor_crecimiento}x",
         "tokens": tokens_reales,
-        "costo_estimado_usd": f"{costo_usd:.6f}"
+        "costo_estimado_usd": f"{costo_usd:.6f}" if costo_usd is not None else None
     }
 
     return registro
 
-def guardar_registro_json(registro: dict, ruta_archivo: str = "registro_latencia_costo_rag.json"):
+def guardar_registro_json(registro: dict, ruta_archivo: str = "registros_latencia_costo.jsonl"):
     """
     Guarda cada corrida/registro generado y lo agrega a un json
     """
@@ -126,10 +128,23 @@ def guardar_registro_json(registro: dict, ruta_archivo: str = "registro_latencia
 
 if __name__ == "__main__":
     CARPETA_DB = "vectorstore_ejemplo"
-    K = 3
+    #K = 3
     vs = cargar_vectorstore(CARPETA_DB)
 
-    pregunta = "¿Cuántos intentos hace el cliente ante un TimeoutError y cuánto espera entre cada uno?"
+    pruebas = [
+        ("¿Cuántos intentos hace el cliente ante un TimeoutError y cuánto espera entre cada uno?", 3),
+        ("¿Cuál es el límite de peticiones por minuto y qué pasa si se excede?", 3),
+        ("¿Cuántas unidades de crédito consumen las consultas de lectura y las de escritura?", 3),
+        ("¿Cuántos intentos hace el cliente ante un TimeoutError y cuánto espera entre cada uno?", 3),
+        ("¿Cuántos intentos hace el cliente ante un TimeoutError y cuánto espera entre cada uno?", 6),
+    ]
+    
+    for pregunta, k in pruebas:
+        registro = registrar_consulta(vs, pregunta, k)
+        print(registro)
+        guardar_registro_json(registro)
+
+    #pregunta = "¿Cuántos intentos hace el cliente ante un TimeoutError y cuánto espera entre cada uno?"
 
     # tiempos = {}
     # with medir(tiempos, "embedding_y_busqueda"):
@@ -144,9 +159,9 @@ if __name__ == "__main__":
     # print(f"Prompt con RAG. Caracteres: {len(prompt_con_rag)}. Tokens Aprox: {aprox_tokens(prompt_con_rag)}")
     # print("Factor de crecimiento:", round(len(prompt_con_rag) / len(pregunta), 1), "x")
 
-    registro = registrar_consulta(vs, pregunta, K)
-    print(registro)
-    guardar_registro_json(registro)
+    # registro = registrar_consulta(vs, pregunta, K)
+    # print(registro)
+    # guardar_registro_json(registro)
 
     """
     #Flujo normal:
@@ -161,3 +176,5 @@ if __name__ == "__main__":
     #Etapa 3: Generación de la respuesta con Gemini
     respuesta = chat_model.invoke(prompt)
     """
+
+    
