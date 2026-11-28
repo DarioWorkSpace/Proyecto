@@ -162,7 +162,7 @@ def probar(entrada: str):
         print(texto)
         
 if __name__ == "__main__":
-    print("Asistente de tienda")
+    print("Asistente de Venta")
     
     nombres = ", ".join(
         producto["nombre"]
