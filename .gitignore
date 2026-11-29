@@ -22,3 +22,5 @@ Thumbs.db
 
 #Archivos Extras
 postman.txt
+# Vectorstore local (no se sube)
+indice_gate2/

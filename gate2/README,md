@@ -1,0 +1,47 @@
+# Gate 2 - Servicio RAG Cocina
+
+## Objetivo
+Armar un buscador RAG que responda preguntas sobre la carta de cocina, usando solo información del corpus, sin inventar platos.
+
+## Estructura
+- corpus_cocina.py - Carta con 5 platos (P01 a P05)
+- servicio_rag_cocina.py - Código que crea el vectorstore y hace las consultas
+- resultados_gate2.json - Respuestas generadas
+
+## Cómo se ejecuta
+Ejecutar en terminal: python gate2/servicio_rag_cocina.py
+El archivo resultados_gate2.json se sobrescribe solo en cada ejecución.
+
+## Modelo utilizado
+Se utilizó FakeEmbeddings(size=384) de LangChain.
+
+No se utilizó ningún modelo real como GPT, OpenAI o Gemini. Por lo tanto:
+- No se gastan tokens
+- No se necesita API Key
+- No se conecta a internet
+
+FakeEmbeddings genera vectores aleatorios, no entiende el significado. Por eso la recuperación es aleatoria y no 100% semántica. Por ejemplo, en la pregunta de vegano puede aparecer un plato no vegano, pero la cita siempre corresponde a un plato real del corpus.
+
+## Resultados
+Se hicieron 3 preguntas:
+1. Soy vegano, ¿qué puedo comer?
+2. ¿Qué plato tiene pollo?
+3. ¿Qué puedo comer si soy celíaco?
+
+Cada respuesta trae 3 platos distintos, con su ID (P01, P02, etc.), nombre y justificación sacada del corpus.
+
+## Corrección aplicada
+Se eliminó persist_directory para que el índice no se duplique en cada ejecución. Ahora el índice se crea en memoria y parte limpio cada vez, por lo que no aparecen platos repetidos.
+Se eliminó la carpeta del vectorstore (indice_gate2) para dejar el proyecto limpio y evitar que se suban archivos del índice al repositorio.
+Se agregó indice_gate2/ al .gitignore para que el índice local no se suba al repositorio.
+
+## Requisitos
+- Python 3.10 o superior
+- langchain, langchain-community, chromadb
+
+## Ejemplo de salida
+Pregunta: Soy vegano, ¿qué puedo comer?
+Respuesta: P01, P02, P04 - 3 platos distintos, todos sacados del corpus, sin inventar ninguno.
+
+## Limitación conocida
+Al usar FakeEmbeddings la búsqueda es aleatoria, por lo que un plato recuperado puede no cumplir 100% la restricción dietética. Sin embargo, nunca se inventa un plato ni una cita fuera del corpus.

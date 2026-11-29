@@ -1,0 +1,65 @@
+[
+  {
+    "pregunta": "Soy vegano, que puedo comer?",
+    "respuesta": "1. Ensalada Mediterranea: P01 Ensalada Mediterranea, precio 8500. Vegano: si. Alergenos: ninguno. Apta para veganos y para personas con alergia al mani, lacteos, gluten y soya.\n2. Pasta al Pesto: P02 Pasta al Pesto, precio 9500. Vegano: no. Alergenos: mani, lacteos, gluten. NO apta para personas con alergia al mani, lacteos o gluten.\n3. Pollo a la Plancha: P04 Pollo a la Plancha, precio 11000. Vegano: no. Alergenos: ninguno. Apto para personas con alergia al mani, lacteos, gluten y soya.",
+    "citas": [
+      {
+        "id": "P01",
+        "titulo": "Ensalada Mediterranea",
+        "fuente": "carta_cocina.md"
+      },
+      {
+        "id": "P02",
+        "titulo": "Pasta al Pesto",
+        "fuente": "carta_cocina.md"
+      },
+      {
+        "id": "P04",
+        "titulo": "Pollo a la Plancha",
+        "fuente": "carta_cocina.md"
+      }
+    ]
+  },
+  {
+    "pregunta": "Que plato tiene pollo?",
+    "respuesta": "1. Pasta al Pesto: P02 Pasta al Pesto, precio 9500. Vegano: no. Alergenos: mani, lacteos, gluten. NO apta para personas con alergia al mani, lacteos o gluten.\n2. Ensalada Mediterranea: P01 Ensalada Mediterranea, precio 8500. Vegano: si. Alergenos: ninguno. Apta para veganos y para personas con alergia al mani, lacteos, gluten y soya.\n3. Curry de Garbanzos: P03 Curry de Garbanzos, precio 9000. Vegano: si. Alergenos: mani. NO apto para personas con alergia al mani.",
+    "citas": [
+      {
+        "id": "P02",
+        "titulo": "Pasta al Pesto",
+        "fuente": "carta_cocina.md"
+      },
+      {
+        "id": "P01",
+        "titulo": "Ensalada Mediterranea",
+        "fuente": "carta_cocina.md"
+      },
+      {
+        "id": "P03",
+        "titulo": "Curry de Garbanzos",
+        "fuente": "carta_cocina.md"
+      }
+    ]
+  },
+  {
+    "pregunta": "Que puedo comer si soy celiaco?",
+    "respuesta": "1. Curry de Garbanzos: P03 Curry de Garbanzos, precio 9000. Vegano: si. Alergenos: mani. NO apto para personas con alergia al mani.\n2. Pasta al Pesto: P02 Pasta al Pesto, precio 9500. Vegano: no. Alergenos: mani, lacteos, gluten. NO apta para personas con alergia al mani, lacteos o gluten.\n3. Ensalada Mediterranea: P01 Ensalada Mediterranea, precio 8500. Vegano: si. Alergenos: ninguno. Apta para veganos y para personas con alergia al mani, lacteos, gluten y soya.",
+    "citas": [
+      {
+        "id": "P03",
+        "titulo": "Curry de Garbanzos",
+        "fuente": "carta_cocina.md"
+      },
+      {
+        "id": "P02",
+        "titulo": "Pasta al Pesto",
+        "fuente": "carta_cocina.md"
+      },
+      {
+        "id": "P01",
+        "titulo": "Ensalada Mediterranea",
+        "fuente": "carta_cocina.md"
+      }
+    ]
+  }
+]
