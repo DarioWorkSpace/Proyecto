@@ -1,0 +1,22 @@
+=== GATE 2 - Metricas sobre corpus de cocina ===
+
+Pregunta: Soy vegano, que puedo comer?
+Recuperados: ['P01', 'P02', 'P04', 'P05', 'P03']
+Relevantes: ['P01', 'P03', 'P05']
+k=1: precision=1.000 recall=0.333 F1=0.500
+k=2: precision=0.500 recall=0.333 F1=0.400
+k=3: precision=0.333 recall=0.333 F1=0.333
+
+Pregunta: Que plato tiene pollo?
+Recuperados: ['P04', 'P05', 'P02', 'P03', 'P01']
+Relevantes: ['P04']
+k=1: precision=1.000 recall=1.000 F1=1.000
+k=2: precision=0.500 recall=1.000 F1=0.667
+k=3: precision=0.333 recall=1.000 F1=0.500
+
+Pregunta: Que puedo comer si soy celiaco?
+Recuperados: ['P02', 'P04', 'P03', 'P05', 'P01']
+Relevantes: ['P01', 'P04', 'P05']
+k=1: precision=0.000 recall=0.000 F1=0.000
+k=2: precision=0.500 recall=0.333 F1=0.400
+k=3: precision=0.333 recall=0.333 F1=0.333

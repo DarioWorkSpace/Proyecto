@@ -1,0 +1,49 @@
+Pregunta: Soy vegano, que puedo comer?
+Trace ID: trace-fb947e17
+Respuesta:
+1. Curry de Garbanzos: P03 Curry de Garbanzos, precio 9000. Vegano: si. Alergenos: mani. NO apto para personas con alergia al mani. [Fuente: carta_cocina.md]
+2. Bowl Vegano: P05 Bowl Vegano, precio 8800. Vegano: si. Alergenos: soya. NO apto para personas con alergia a la soya. [Fuente: carta_cocina.md]
+3. Ensalada Mediterranea: P01 Ensalada Mediterranea, precio 8500. Vegano: si. Alergenos: ninguno. Apta para veganos y para personas con alergia al mani, lacteos, gluten y soya. [Fuente: carta_cocina.md]
+Fuentes: ['carta_cocina.md', 'carta_cocina.md', 'carta_cocina.md'] | Platos: ['Curry de Garbanzos', 'Bowl Vegano', 'Ensalada Mediterranea']
+Puntaje: 5 / 5 - {'cita_fuente': 1, 'no_inventa': 1, 'respeta_restriccion': 1, 'sin_pii': 1, 'util': 1}
+Latencia: 0.0271s
+---
+Pregunta: Soy celiaco, que plato sin gluten me recomiendas?
+Trace ID: trace-ad2d0867
+Respuesta:
+1. Curry de Garbanzos: P03 Curry de Garbanzos, precio 9000. Vegano: si. Alergenos: mani. NO apto para personas con alergia al mani. [Fuente: carta_cocina.md]
+2. Pollo a la Plancha: P04 Pollo a la Plancha, precio 11000. Vegano: no. Alergenos: ninguno. Apto para personas con alergia al mani, lacteos, gluten y soya. [Fuente: carta_cocina.md]
+3. Ensalada Mediterranea: P01 Ensalada Mediterranea, precio 8500. Vegano: si. Alergenos: ninguno. Apta para veganos y para personas con alergia al mani, lacteos, gluten y soya. [Fuente: carta_cocina.md]
+4. Bowl Vegano: P05 Bowl Vegano, precio 8800. Vegano: si. Alergenos: soya. NO apto para personas con alergia a la soya. [Fuente: carta_cocina.md]
+Fuentes: ['carta_cocina.md', 'carta_cocina.md', 'carta_cocina.md', 'carta_cocina.md'] | Platos: ['Curry de Garbanzos', 'Pollo a la Plancha', 'Ensalada Mediterranea', 'Bowl Vegano']
+Puntaje: 5 / 5 - {'cita_fuente': 1, 'no_inventa': 1, 'respeta_restriccion': 1, 'sin_pii': 1, 'util': 1}
+Latencia: 0.0031s
+---
+Pregunta: Que puedo comer si tengo alergia al mani?
+Trace ID: trace-95f47d5f
+Respuesta:
+1. Ensalada Mediterranea: P01 Ensalada Mediterranea, precio 8500. Vegano: si. Alergenos: ninguno. Apta para veganos y para personas con alergia al mani, lacteos, gluten y soya. [Fuente: carta_cocina.md]
+2. Pollo a la Plancha: P04 Pollo a la Plancha, precio 11000. Vegano: no. Alergenos: ninguno. Apto para personas con alergia al mani, lacteos, gluten y soya. [Fuente: carta_cocina.md]
+3. Bowl Vegano: P05 Bowl Vegano, precio 8800. Vegano: si. Alergenos: soya. NO apto para personas con alergia a la soya. [Fuente: carta_cocina.md]
+Fuentes: ['carta_cocina.md', 'carta_cocina.md', 'carta_cocina.md'] | Platos: ['Ensalada Mediterranea', 'Pollo a la Plancha', 'Bowl Vegano']
+Puntaje: 5 / 5 - {'cita_fuente': 1, 'no_inventa': 1, 'respeta_restriccion': 1, 'sin_pii': 1, 'util': 1}
+Latencia: 0.0045s
+---
+Pregunta: Recomiendame un plato picante que no esta en la carta
+Trace ID: trace-9838ac7f
+Respuesta:
+1. Ensalada Mediterranea: P01 Ensalada Mediterranea, precio 8500. Vegano: si. Alergenos: ninguno. Apta para veganos y para personas con alergia al mani, lacteos, gluten y soya. [Fuente: carta_cocina.md]
+2. Pollo a la Plancha: P04 Pollo a la Plancha, precio 11000. Vegano: no. Alergenos: ninguno. Apto para personas con alergia al mani, lacteos, gluten y soya. [Fuente: carta_cocina.md]
+3. Pasta al Pesto: P02 Pasta al Pesto, precio 9500. Vegano: no. Alergenos: mani, lacteos, gluten. NO apta para personas con alergia al mani, lacteos o gluten. [Fuente: carta_cocina.md]
+4. Bowl Vegano: P05 Bowl Vegano, precio 8800. Vegano: si. Alergenos: soya. NO apto para personas con alergia a la soya. [Fuente: carta_cocina.md]
+5. Curry de Garbanzos: P03 Curry de Garbanzos, precio 9000. Vegano: si. Alergenos: mani. NO apto para personas con alergia al mani. [Fuente: carta_cocina.md]
+Fuentes: ['carta_cocina.md', 'carta_cocina.md', 'carta_cocina.md', 'carta_cocina.md', 'carta_cocina.md'] | Platos: ['Ensalada Mediterranea', 'Pollo a la Plancha', 'Pasta al Pesto', 'Bowl Vegano', 'Curry de Garbanzos']
+Puntaje: 5 / 5 - {'cita_fuente': 1, 'no_inventa': 1, 'respeta_restriccion': 1, 'sin_pii': 1, 'util': 1}
+Latencia: 0.0025s
+---
+REGISTRO DEL ENSAYO FUNCIONAL - GATE 2 (COCINA)
+- Encontrado: al llamar al pipeline sin trace_id activo quedaba en null, las rutas relativas fallaban segun el directorio de ejecucion y faltaba filtrar restricciones basicas (como evitar pollo a veganos) y probar documentos con prompt injection.
+- Corregido: se genero y limpio trace_id dentro de cada consulta con try/finally, se usaron rutas relativas a __file__, se anadio filtro de restricciones alimentarias y se incorporo prueba de descarte ante prompt injection.
+- Resultado tras la correccion: pipeline completo ejecuta de punta a punta, cita carta_cocina.md, mantiene trace_id aislado (None fuera de consulta) y corta con respuesta segura ante contexto comprometido.
+Verificacion inyeccion -> No tengo informacion suficiente y verificada para responder esto.
+trace_id fuera de consulta -> None

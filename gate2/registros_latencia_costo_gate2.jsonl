@@ -1,0 +1,4 @@
+{"pregunta_len": 28, "trace_id": "trace-fb947e17", "latencia_s": 0.0271, "costo_estimado_usd": 0.0, "modo_modelo": "simulado", "puntaje": 5, "fuentes": ["carta_cocina.md", "carta_cocina.md", "carta_cocina.md"]}
+{"pregunta_len": 49, "trace_id": "trace-ad2d0867", "latencia_s": 0.0031, "costo_estimado_usd": 0.0, "modo_modelo": "simulado", "puntaje": 5, "fuentes": ["carta_cocina.md", "carta_cocina.md", "carta_cocina.md", "carta_cocina.md"]}
+{"pregunta_len": 41, "trace_id": "trace-95f47d5f", "latencia_s": 0.0045, "costo_estimado_usd": 0.0, "modo_modelo": "simulado", "puntaje": 5, "fuentes": ["carta_cocina.md", "carta_cocina.md", "carta_cocina.md"]}
+{"pregunta_len": 53, "trace_id": "trace-9838ac7f", "latencia_s": 0.0025, "costo_estimado_usd": 0.0, "modo_modelo": "simulado", "puntaje": 5, "fuentes": ["carta_cocina.md", "carta_cocina.md", "carta_cocina.md", "carta_cocina.md", "carta_cocina.md"]}

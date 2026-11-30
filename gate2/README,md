@@ -1,47 +1,35 @@
 # Gate 2 - Servicio RAG Cocina
 
 ## Objetivo
-Armar un buscador RAG que responda preguntas sobre la carta de cocina, usando solo información del corpus, sin inventar platos.
+Implementar y validar un servicio RAG de cocina que recomiende platos segun restricciones alimentarias (vegano, celiaco/sin gluten, alergia al mani, etc.), citando siempre la fuente verificada sin inventar informacion.
 
-## Estructura
-- corpus_cocina.py - Carta con 5 platos (P01 a P05)
-- servicio_rag_cocina.py - Código que crea el vectorstore y hace las consultas
-- resultados_gate2.json - Respuestas generadas
+## Estructura de la carpeta `gate2/`
+- `corpus_cocina.py`: carta de cocina (`P01` a `P05`) con `page_content` y `metadata["fuente"]`.
+- `servicio_rag_cocina.py`: indexacion persistente en Chroma, recuperacion, filtrado contra inyeccion y restricciones, generacion simulada marcada, citacion y logs sin PII con `trace_id`.
+- `grafo_supervision_gate2.py`: punto de supervision humana con LangGraph (`interrupt()` y `Command(resume=...)`).
+- `metricas_recuperacion_gate2.py`: calculo de precision@k, recall@k y F1 sobre `CORPUS_COCINA`.
+- `rubrica_gate2.py`: evaluacion de respuestas segun criterios de cita, no invencion, restriccion, sin PII y utilidad.
+- `ensayo_gate2.py`: ensayo funcional integral y generacion de `resultados_evaluacion_gate2.txt` y `registros_latencia_costo_gate2.jsonl`.
+- `test_gate2.py`: pruebas automatizadas con `pytest`.
+- `verificar_entorno.py`: verificacion de dependencias instaladas.
+- `matriz_riesgos_gate2.md`, `versiones_prompt_gate2.md`, `decision_personalizacion_gate2.md`: documentacion tecnica y de gobernanza del Gate 2.
 
-## Cómo se ejecuta
-Ejecutar en terminal: python gate2/servicio_rag_cocina.py
-El archivo resultados_gate2.json se sobrescribe solo en cada ejecución.
+## Modelo utilizado (modo simulado / sin API externa)
+- Se utiliza `FakeEmbeddings(size=384)` y `FakeListLLM` de forma local.
+- No requiere API key, no gasta saldo externo ni depende de internet.
+- Queda marcado como `"modo_modelo": "simulado"` en los registros y salidas.
 
-## Modelo utilizado
-Se utilizó FakeEmbeddings(size=384) de LangChain.
+## Persistencia y aislamiento
+- El indice vectorial se guarda en `gate2/indice_gate2` (`persist_directory`) y revisa `vectorstore.get()["ids"]` antes de agregar documentos para evitar duplicados.
+- Cada consulta gestiona su `trace_id` mediante `contextvars` y lo limpia al finalizar (`None` fuera de consulta).
 
-No se utilizó ningún modelo real como GPT, OpenAI o Gemini. Por lo tanto:
-- No se gastan tokens
-- No se necesita API Key
-- No se conecta a internet
+## Como ejecutar (desde la raiz del proyecto)
+1. Verificar entorno: `python gate2/verificar_entorno.py`
+2. Correr pruebas: `pytest gate2/test_gate2.py`
+3. Correr servicio: `python gate2/servicio_rag_cocina.py`
+4. Correr ensayo: `python gate2/ensayo_gate2.py`
+5. Correr metricas: `python gate2/metricas_recuperacion_gate2.py`
+6. Correr supervision: `python gate2/grafo_supervision_gate2.py`
 
-FakeEmbeddings genera vectores aleatorios, no entiende el significado. Por eso la recuperación es aleatoria y no 100% semántica. Por ejemplo, en la pregunta de vegano puede aparecer un plato no vegano, pero la cita siempre corresponde a un plato real del corpus.
-
-## Resultados
-Se hicieron 3 preguntas:
-1. Soy vegano, ¿qué puedo comer?
-2. ¿Qué plato tiene pollo?
-3. ¿Qué puedo comer si soy celíaco?
-
-Cada respuesta trae 3 platos distintos, con su ID (P01, P02, etc.), nombre y justificación sacada del corpus.
-
-## Corrección aplicada
-Se eliminó persist_directory para que el índice no se duplique en cada ejecución. Ahora el índice se crea en memoria y parte limpio cada vez, por lo que no aparecen platos repetidos.
-Se eliminó la carpeta del vectorstore (indice_gate2) para dejar el proyecto limpio y evitar que se suban archivos del índice al repositorio.
-Se agregó indice_gate2/ al .gitignore para que el índice local no se suba al repositorio.
-
-## Requisitos
-- Python 3.10 o superior
-- langchain, langchain-community, chromadb
-
-## Ejemplo de salida
-Pregunta: Soy vegano, ¿qué puedo comer?
-Respuesta: P01, P02, P04 - 3 platos distintos, todos sacados del corpus, sin inventar ninguno.
-
-## Limitación conocida
-Al usar FakeEmbeddings la búsqueda es aleatoria, por lo que un plato recuperado puede no cumplir 100% la restricción dietética. Sin embargo, nunca se inventa un plato ni una cita fuera del corpus.
+## Limitacion conocida
+- Al usar embeddings y LLM simulados localmente, la similitud vectorial no es semantica real de produccion y el filtrado de restricciones cubre los casos definidos en el corpus; para produccion real se requiere embedding/LLM productivo y validacion de todos los casos borde de alergias.

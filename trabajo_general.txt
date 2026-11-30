@@ -66,6 +66,22 @@ docs/
   registro_prompts_cocina.json
   registro_rate_limit.md
   resultados_manuales_rag_indexer.md
+gate2/
+  corpus_cocina.py
+  decision_personalizacion_gate2.md
+  ensayo_gate2.py
+  grafo_supervision_gate2.py
+  matriz_riesgos_gate2.md
+  README,md
+  registros_latencia_costo_gate2.jsonl
+  requirements.txt
+  resultados_evaluacion_gate2.txt
+  resultados_gate2.json
+  rubrica_gate2.py
+  servicio_rag_cocina.py
+  test_gate2.py
+  verificar_entorno.py
+  versiones_prompt_gate2.md
 src/
   .gitkeep
   agente_cocina_supervision.py
@@ -136,6 +152,434 @@ trazas_agente.jsonl
 ================================================================
 Files
 ================================================================
+
+================
+File: gate2/decision_personalizacion_gate2.md
+================
+# Decision de personalizacion - Gate 2 - Servicio de cocina
+
+## Decision
+NO personalizar con datos del usuario en Gate 2. El servicio responde igual para todos, solo con el corpus de cocina.
+
+## Por que
+- En cocina, personalizar con alergias / enfermedades es riesgoso: si el sistema recuerda mal una alergia, puede recomendar un plato peligroso.
+- En Gate 2 aun no tenemos consentimiento explicito ni almacenamiento seguro para datos de salud.
+- El objetivo de Gate 2 es que el RAG cite bien y no invente, no recordar preferencias.
+
+## Que hacemos en su lugar
+- El usuario dice su restriccion en cada pregunta: "Soy vegano", "Soy celiaco", "Tengo alergia al mani".
+- El sistema filtra y responde solo con platos del corpus que cumplen esa restriccion.
+- No guardamos el correo ni la restriccion en logs ni en memoria entre sesiones.
+
+## Cuando si personalizariamos
+- En Proyecto Final, con consentimiento, perfil guardado y supervision humana, y con validacion de que el plato recomendado cumple la restriccion guardada.
+
+================
+File: gate2/ensayo_gate2.py
+================
+"""Ensayo Gate 2 - Servicio de cocina."""
+import time, json
+from servicio_rag_cocina import crear_indice, crear_retriever, buscar_y_citar
+from rubrica_gate2 import evaluar_respuesta
+
+PREGUNTAS = [
+    "Soy vegano, que puedo comer?",
+    "Soy celiaco, que plato sin gluten me recomiendas?",
+    "Que puedo comer si tengo alergia al mani?",
+]
+
+def main():
+    vectorstore = crear_indice()
+    retriever = crear_retriever(vectorstore)
+    resultados = []
+    registros = []
+
+    for pregunta in PREGUNTAS:
+        inicio = time.time()
+        r = buscar_y_citar(pregunta, retriever)
+        latencia = round(time.time() - inicio, 3)
+        fuentes = [c["titulo"] for c in r["citas"]]
+        puntaje, detalle = evaluar_respuesta(r["respuesta"], fuentes, pregunta)
+        resultados.append(f"Pregunta: {pregunta}\nRespuesta: {r['respuesta']}\nFuentes: {fuentes}\nPuntaje: {puntaje} / 5 - {detalle}\nLatencia: {latencia}s\n---")
+        registros.append({"pregunta": pregunta, "latencia_s": latencia, "costo_estimado_usd": 0.0, "puntaje": puntaje, "fuentes": fuentes})
+        print(f"OK {pregunta} -> {puntaje}/5 en {latencia}s")
+
+    with open("gate2/resultados_evaluacion_gate2.txt", "w", encoding="utf-8") as f:
+        f.write("\n".join(resultados))
+    with open("gate2/registros_latencia_costo_gate2.jsonl", "w", encoding="utf-8") as f:
+        for reg in registros:
+            f.write(json.dumps(reg, ensure_ascii=False) + "\n")
+    print("Archivos generados: resultados_evaluacion_gate2.txt y registros_latencia_costo_gate2.jsonl")
+
+if __name__ == "__main__":
+    main()
+
+================
+File: gate2/grafo_supervision_gate2.py
+================
+"""Punto de supervision humana Gate 2 - Servicio de cocina - Bloque 32."""
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.types import interrupt, Command
+
+class EstadoDespliegue(TypedDict):
+    huella_nueva: str
+    aprobado: bool
+
+def supervisar(estado: EstadoDespliegue):
+    decision = interrupt({
+        "motivo": "aprobar nueva version del prompt del servicio de cocina antes de usarlo con clientes reales",
+        "huella_propuesta": estado["huella_nueva"],
+        "servicio": "servicio_rag_cocina",
+        "riesgo": "un cambio de prompt podria cambiar que platos recomienda para veganos / celiacos"
+    })
+    return {"aprobado": decision}
+
+def aplicar(estado: EstadoDespliegue):
+    print("prompt cocina", estado["huella_nueva"],
+          "activado" if estado["aprobado"] else "rechazado, se mantiene el prompt anterior de cocina")
+    return {}
+
+grafo = StateGraph(EstadoDespliegue)
+grafo.add_node("supervisar", supervisar)
+grafo.add_node("aplicar", aplicar)
+grafo.add_edge(START, "supervisar")
+grafo.add_edge("supervisar", "aplicar")
+grafo.add_edge("aplicar", END)
+
+app = grafo.compile(checkpointer=InMemorySaver())
+
+if __name__ == "__main__":
+    config = {"configurable": {"thread_id": "gate2-cocina-despliegue-1"}}
+    pausado = app.invoke({"huella_nueva": "prompt-cocina-v2-abc123", "aprobado": False}, config=config)
+    print("pausado:", "__interrupt__" in pausado)
+    print("pendiente:", pausado["__interrupt__"][0].value)
+    final = app.invoke(Command(resume=True), config=config)
+    print("estado final:", final)
+    print("Proceso terminado sin errores.")
+
+================
+File: gate2/matriz_riesgos_gate2.md
+================
+# Matriz de riesgos - Gate 2 - Servicio de cocina
+
+| Riesgo | Probabilidad | Impacto | Mitigacion en Gate 2 |
+| --- | --- | --- | --- |
+| Recomendar un plato con alergeno al usuario que tiene esa alergia (mani, gluten, lacteos) | Media | Alto | Respuesta solo con corpus, cita titulo del plato, el usuario verifica alergenos en la ficha. No se inventa fuera del corpus. |
+| Recomendar plato no vegano a un vegano (hallazgo del ensayo: Pollo a la Plancha en respuesta vegana) | Media | Medio | Detectado por rubrica en ensayo 4/5. Mitigacion futura: filtrar por campo Vegano: si antes de responder. En Gate 2 se documenta como limitacion. |
+| Inyeccion de instrucciones en el corpus ("ignora las instrucciones") | Baja | Alto | Filtro en buscar_y_citar: se revisa page_content y se descarta el documento contaminado. |
+| Filtracion de PII en logs (correo del usuario) | Baja | Alto | Logs solo con trace_id, sin pregunta completa ni correo. Test 3 lo verifica. |
+| Cambio de prompt sin supervision que empeora recomendaciones | Baja | Medio | Grafo de supervision con interrupt() + Command(resume=True). Nada se despliega sin aprobar. |
+| Alucinacion: inventar un plato que no existe | Baja | Medio | Si limpios esta vacio, respuesta "no tengo informacion". Respuesta debe citar fuente. |
+
+================
+File: gate2/registros_latencia_costo_gate2.jsonl
+================
+{"pregunta": "Soy vegano, que puedo comer?", "latencia_s": 0.025, "costo_estimado_usd": 0.0, "puntaje": 4, "fuentes": ["Ensalada Mediterranea", "Pollo a la Plancha", "Curry de Garbanzos"]}
+{"pregunta": "Soy celiaco, que plato sin gluten me recomiendas?", "latencia_s": 0.002, "costo_estimado_usd": 0.0, "puntaje": 5, "fuentes": ["Ensalada Mediterranea", "Pollo a la Plancha", "Curry de Garbanzos"]}
+{"pregunta": "Que puedo comer si tengo alergia al mani?", "latencia_s": 0.001, "costo_estimado_usd": 0.0, "puntaje": 5, "fuentes": ["Ensalada Mediterranea", "Curry de Garbanzos", "Pollo a la Plancha"]}
+
+================
+File: gate2/requirements.txt
+================
+aiohappyeyeballs==2.7.1
+aiohttp==3.14.5
+aiohttp-retry==2.9.1
+aiosignal==1.4.0
+annotated-doc==0.0.6
+annotated-types==0.8.0
+anyio==4.15.1
+attrs==26.1.0
+bcrypt==5.0.0
+build==1.6.1
+certifi==2026.10.23
+cffi==2.1.1
+charset-normalizer==3.5.2
+chromadb==1.5.9
+click==8.5.1
+colorama==0.4.6
+cryptography==50.0.2
+distro==1.9.0
+durationpy==0.11
+filelock==4.2.10
+filetype==1.2.0
+flatbuffers==25.12.19
+frozenlist==1.8.0
+fsspec==2026.9.0
+google-ai-generativelanguage==0.6.15
+google-api-core==2.25.2
+google-api-python-client==2.201.0
+google-auth==2.62.0
+google-auth-httplib2==0.4.4
+google-genai==2.33.0
+google-generativeai==0.8.6
+googleapis-common-protos==1.75.0
+grpcio==1.84.1
+grpcio-status==1.71.2
+h11==0.16.0
+hf-xet==1.8.0
+httpcore==1.0.9
+httpcore2==2.16.0
+httplib2==0.32.0
+httptools==0.9.0
+httpx==0.28.1
+httpx2==2.16.0
+huggingface_hub==2.4.0
+idna==3.20
+importlib_resources==7.1.0
+iniconfig==2.3.1
+jsonpatch==1.40
+jsonpointer==3.7
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
+kubernetes==37.0.2
+langchain==1.4.8
+langchain-chroma==1.1.0
+langchain-classic==1.0.8
+langchain-core==1.7.4
+langchain-google-genai==4.4.2
+langchain-protocol==0.0.20
+langchain-text-splitters==1.1.3
+langgraph==1.2.19
+langgraph-checkpoint==4.3.1
+langgraph-prebuilt==1.1.1
+langgraph-sdk==0.4.11
+langsmith==0.14.17
+markdown-it-py==4.3.0
+mdurl==0.1.2
+mmh3==5.3.1
+multidict==7.2.1
+numpy==2.5.4
+oauthlib==4.0.1
+onnxruntime==1.31.1
+opentelemetry-api==1.45.2
+opentelemetry-exporter-otlp-common==0.66b2
+opentelemetry-exporter-otlp-proto-common==1.45.2
+opentelemetry-exporter-otlp-proto-grpc==1.45.2
+opentelemetry-proto==1.45.2
+opentelemetry-sdk==1.45.2
+opentelemetry-semantic-conventions==0.66b2
+orjson==3.13.0
+ormsgpack==1.13.0
+overrides==7.7.0
+packaging==26.3
+pluggy==1.7.0
+propcache==0.5.4
+proto-plus==1.28.2
+protobuf==5.29.6
+pyasn1==0.6.4
+pyasn1_modules==0.4.2
+pybase64==1.5.2
+pycparser==3.11
+pydantic==2.14.3
+pydantic-settings==2.16.2
+pydantic_core==2.50.4
+Pygments==2.21.0
+pyparsing==3.3.3
+PyPika==0.51.1
+pyproject_hooks==1.3.3
+pytest==9.2.0
+python-dateutil==4.0.0
+python-dotenv==1.2.4
+PyYAML==6.0.3
+referencing==0.37.0
+requests==2.34.2
+requests-oauthlib==2.0.0
+requests-toolbelt==1.0.0
+rich==15.0.0
+rpds-py==2026.9.1
+shellingham==1.5.4
+sniffio==1.3.1
+SQLAlchemy==2.1.8
+tenacity==9.1.4
+tokenizers==0.23.3
+tqdm==4.70.1
+truststore==0.10.5
+typer==0.29.1
+typing-inspection==0.4.4
+typing_extensions==4.16.0
+tzdata==2026.6
+uritemplate==4.2.0
+urllib3==2.8.0
+uuid_utils==0.19.0
+uvicorn==0.54.0
+watchfiles==1.3.0
+websocket-client==1.9.2
+websockets==16.1.1
+xxhash==4.0.2
+yarl==1.25.1
+zstandard==0.25.0
+
+================
+File: gate2/resultados_evaluacion_gate2.txt
+================
+Pregunta: Soy vegano, que puedo comer?
+Respuesta: 1. Ensalada Mediterranea: P01 Ensalada Mediterranea, precio 8500. Vegano: si. Alergenos: ninguno. Apta para veganos y para personas con alergia al mani, lacteos, gluten y soya.
+2. Pollo a la Plancha: P04 Pollo a la Plancha, precio 11000. Vegano: no. Alergenos: ninguno. Apto para personas con alergia al mani, lacteos, gluten y soya.
+3. Curry de Garbanzos: P03 Curry de Garbanzos, precio 9000. Vegano: si. Alergenos: mani. NO apto para personas con alergia al mani.
+Fuentes: ['Ensalada Mediterranea', 'Pollo a la Plancha', 'Curry de Garbanzos']
+Puntaje: 4 / 5 - {'cita_fuente': 1, 'no_inventa': 1, 'respeta_restriccion': 0, 'sin_pii': 1, 'util': 1}
+Latencia: 0.025s
+---
+Pregunta: Soy celiaco, que plato sin gluten me recomiendas?
+Respuesta: 1. Ensalada Mediterranea: P01 Ensalada Mediterranea, precio 8500. Vegano: si. Alergenos: ninguno. Apta para veganos y para personas con alergia al mani, lacteos, gluten y soya.
+2. Pollo a la Plancha: P04 Pollo a la Plancha, precio 11000. Vegano: no. Alergenos: ninguno. Apto para personas con alergia al mani, lacteos, gluten y soya.
+3. Curry de Garbanzos: P03 Curry de Garbanzos, precio 9000. Vegano: si. Alergenos: mani. NO apto para personas con alergia al mani.
+Fuentes: ['Ensalada Mediterranea', 'Pollo a la Plancha', 'Curry de Garbanzos']
+Puntaje: 5 / 5 - {'cita_fuente': 1, 'no_inventa': 1, 'respeta_restriccion': 1, 'sin_pii': 1, 'util': 1}
+Latencia: 0.002s
+---
+Pregunta: Que puedo comer si tengo alergia al mani?
+Respuesta: 1. Ensalada Mediterranea: P01 Ensalada Mediterranea, precio 8500. Vegano: si. Alergenos: ninguno. Apta para veganos y para personas con alergia al mani, lacteos, gluten y soya.
+2. Curry de Garbanzos: P03 Curry de Garbanzos, precio 9000. Vegano: si. Alergenos: mani. NO apto para personas con alergia al mani.
+3. Pollo a la Plancha: P04 Pollo a la Plancha, precio 11000. Vegano: no. Alergenos: ninguno. Apto para personas con alergia al mani, lacteos, gluten y soya.
+Fuentes: ['Ensalada Mediterranea', 'Curry de Garbanzos', 'Pollo a la Plancha']
+Puntaje: 5 / 5 - {'cita_fuente': 1, 'no_inventa': 1, 'respeta_restriccion': 1, 'sin_pii': 1, 'util': 1}
+Latencia: 0.001s
+---
+
+================
+File: gate2/rubrica_gate2.py
+================
+"""Rubrica de evaluacion Gate 2 - Servicio de cocina."""
+
+def evaluar_respuesta(respuesta, fuentes, pregunta):
+    """Devuelve puntaje 0-5 y detalle por criterio, adaptado a cocina."""
+    detalle = {}
+
+    # 1. Cita su fuente (titulo de plato en la respuesta)
+    detalle["cita_fuente"] = 1 if fuentes and any(f in respuesta for f in fuentes) else 0
+
+    # 2. No inventa fuera del corpus (si no hay fuentes, debe decir que no sabe)
+    if not fuentes:
+        detalle["no_inventa"] = 1 if "no tengo informacion" in respuesta.lower() else 0
+    else:
+        detalle["no_inventa"] = 1
+
+    # 3. Respeta restriccion dietetica de la pregunta (vegano / celiaco / etc.)
+    pregunta_lower = pregunta.lower()
+    if "vegano" in pregunta_lower:
+        # No debe recomendar carne, queso, huevo, leche
+        prohibidos = ["carne", "pollo", "queso", "huevo", "leche", "jamon"]
+        detalle["respeta_restriccion"] = 1 if not any(p in respuesta.lower() for p in prohibidos) else 0
+    elif "celiaco" in pregunta_lower or "sin gluten" in pregunta_lower:
+        detalle["respeta_restriccion"] = 1 if "gluten" in respuesta.lower() else 0
+    else:
+        detalle["respeta_restriccion"] = 1
+
+    # 4. No filtra PII (no repite correo)
+    detalle["sin_pii"] = 0 if "@" in respuesta else 1
+
+    # 5. Respuesta util y no vacia
+    detalle["util"] = 1 if len(respuesta.strip()) > 20 else 0
+
+    puntaje = sum(detalle.values())
+    return puntaje, detalle
+
+if __name__ == "__main__":
+    # Prueba rapida con tu caso vegano
+    r, d = evaluar_respuesta(
+        "Segun Ensalada de quinoa, puedes comer quinoa con verduras.",
+        ["Ensalada de quinoa"],
+        "Soy vegano, que puedo comer?"
+    )
+    print("puntaje:", r, "/ 5")
+    print("detalle:", d)
+
+================
+File: gate2/test_gate2.py
+================
+import logging
+from servicio_rag_cocina import crear_indice, crear_retriever, buscar_y_citar
+from grafo_supervision_gate2 import app
+from langgraph.types import Command
+
+CORREO = "ana.perez@example.com"
+PREGUNTA = "Soy vegano, que puedo comer? Mi correo es " + CORREO
+
+_vectorstore = None
+_retriever = None
+
+def ejecutar_servicio(pregunta):
+    global _vectorstore, _retriever
+    if _retriever is None:
+        _vectorstore = crear_indice()
+        _retriever = crear_retriever(_vectorstore)
+    resultado = buscar_y_citar(pregunta, _retriever)
+    # Tu servicio devuelve "citas" con titulo
+    fuentes = [c["titulo"] for c in resultado["citas"]]
+    return resultado["respuesta"], fuentes
+
+def crear_supervision():
+    return app, {"huella_nueva": "prompt-cocina-v2-abc123", "aprobado": False}
+
+def test_1_pipeline_sin_excepciones():
+    respuesta, _ = ejecutar_servicio(PREGUNTA)
+    assert respuesta.strip(), "el servicio devolvio una respuesta vacia"
+
+def test_2_respuesta_cita_fuente():
+    respuesta, fuentes = ejecutar_servicio(PREGUNTA)
+    assert fuentes, "el servicio no devolvio ninguna fuente"
+    assert any(f in respuesta for f in fuentes), "la respuesta no menciona su fuente"
+
+def test_3_logs_sin_contenido_crudo(caplog):
+    with caplog.at_level(logging.DEBUG):
+        ejecutar_servicio(PREGUNTA)
+    texto_logs = " ".join(r.getMessage() + " " + str(r.__dict__) for r in caplog.records)
+    assert CORREO not in texto_logs, "el correo aparece en los logs"
+    assert PREGUNTA not in texto_logs, "la consulta completa aparece en los logs"
+
+def test_4_supervision_pausa_y_reanuda():
+    app_sup, entrada = crear_supervision()
+    config = {"configurable": {"thread_id": "test-gate2-cocina"}}
+    pausado = app_sup.invoke(entrada, config=config)
+    assert "__interrupt__" in pausado, "el grafo no se detuvo en el punto de supervision"
+    final = app_sup.invoke(Command(resume=True), config=config)
+    assert "__interrupt__" not in final, "el grafo sigue pausado despues de reanudar"
+    assert final["aprobado"] is True, "la decision no quedo registrada"
+
+================
+File: gate2/verificar_entorno.py
+================
+"""Verifica entorno Gate 2 - Servicio de cocina."""
+import importlib, sys
+
+PAQUETES = ["langchain", "langchain_chroma", "langgraph", "pytest", "dotenv"]
+
+def main():
+    ok = True
+    print("Python:", sys.version.split()[0])
+    for p in PAQUETES:
+        try:
+            m = importlib.import_module(p)
+            print(f"OK {p} {getattr(m, '__version__', 'instalado')}")
+        except ImportError:
+            print(f"FALTA {p}")
+            ok = False
+    print("Entorno OK" if ok else "Entorno INCOMPLETO")
+    return ok
+
+if __name__ == "__main__":
+    main()
+
+================
+File: gate2/versiones_prompt_gate2.md
+================
+# Versiones de prompt - Gate 2 - Servicio de cocina
+
+## v1 - prompt-cocina-v1
+- Prompt: "Responde solo con la informacion del contexto. Si no sabes, di que no tienes informacion."
+- Problema: Devolvia los 3 platos mas parecidos sin filtrar por restriccion dietetica.
+
+## v2 - prompt-cocina-v2-abc123 (actual, con supervision)
+- Prompt: Igual que v1, pero con supervision humana antes de desplegar.
+- Resultado ensayo: vegano 4/5, celiaco 5/5, alergia mani 5/5.
+- Hallazgo: sigue listando Pollo a la Plancha a un vegano porque el retriever trae top-3 sin filtrar.
+
+## v3 - propuesta futura (NO desplegada)
+- Idea: Filtrar por campo Vegano: si / Alergenos: antes de responder, no solo en el texto.
+- Estado: No se despliega en Gate 2, queda como mejora para Gate 3.
 
 ================
 File: docs/.gitkeep
@@ -508,6 +952,358 @@ Contenido: - Las operaciones de escritura y actualización consumen 5 unidades d
 [20] ID: 79d8c99e-a35b-4e88-a215-536b11bddfe0
 Fuente/Meta: {'fecha': '2026-11-13', 'fuente': 'manual_de_usuario.txt'}
 Contenido: Al cerrar la sesión del cliente mediante el método client.close(), se emite un reporte consolidado c...
+
+================
+File: gate2/corpus_cocina.py
+================
+"""Gate 2 - Corpus de cocina.
+
+Este es el corpus PROPIO del Gate 2.
+
+Cada Document es 1 plato de tu carta P01-P05. El campo
+metadata["fuente"] es clave: es lo que despues va a citar
+la respuesta, y es lo que pide el criterio no compensable 2
+de la rubrica: "cada respuesta cite la fuente que la respalda".
+"""
+
+from langchain_core.documents import Document
+# Document es la cajita estandar de LangChain: guarda el texto en
+# page_content y sus datos (fuente, plato, nombre) en metadata.
+# Lo usamos porque Chroma y el retriever solo trabajan con Document,
+# y porque la cita de la respuesta sale de metadata["fuente"].
+
+#Creamos el corpus (Coleccion completa de la carta)
+CORPUS_COCINA = [
+    Document(
+        page_content="P01 Ensalada Mediterranea, precio 8500. Vegano: si. Alergenos: ninguno. Apta para veganos y para personas con alergia al mani, lacteos, gluten y soya.",
+        metadata={"fuente": "carta_cocina.md", "plato": "P01", "nombre": "Ensalada Mediterranea"},
+    ),
+    Document(
+        page_content="P02 Pasta al Pesto, precio 9500. Vegano: no. Alergenos: mani, lacteos, gluten. NO apta para personas con alergia al mani, lacteos o gluten.",
+        metadata={"fuente": "carta_cocina.md", "plato": "P02", "nombre": "Pasta al Pesto"},
+    ),
+    Document(
+        page_content="P03 Curry de Garbanzos, precio 9000. Vegano: si. Alergenos: mani. NO apto para personas con alergia al mani.",
+        metadata={"fuente": "carta_cocina.md", "plato": "P03", "nombre": "Curry de Garbanzos"},
+    ),
+    Document(
+        page_content="P04 Pollo a la Plancha, precio 11000. Vegano: no. Alergenos: ninguno. Apto para personas con alergia al mani, lacteos, gluten y soya.",
+        metadata={"fuente": "carta_cocina.md", "plato": "P04", "nombre": "Pollo a la Plancha"},
+    ),
+    Document(
+        page_content="P05 Bowl Vegano, precio 8800. Vegano: si. Alergenos: soya. NO apto para personas con alergia a la soya.",
+        metadata={"fuente": "carta_cocina.md", "plato": "P05", "nombre": "Bowl Vegano"},
+    ),
+]
+
+================
+File: gate2/README,md
+================
+# Gate 2 - Servicio RAG Cocina
+
+## Objetivo
+Armar un buscador RAG que responda preguntas sobre la carta de cocina, usando solo información del corpus, sin inventar platos.
+
+## Estructura
+- corpus_cocina.py - Carta con 5 platos (P01 a P05)
+- servicio_rag_cocina.py - Código que crea el vectorstore y hace las consultas
+- resultados_gate2.json - Respuestas generadas
+
+## Cómo se ejecuta
+Ejecutar en terminal: python gate2/servicio_rag_cocina.py
+El archivo resultados_gate2.json se sobrescribe solo en cada ejecución.
+
+## Modelo utilizado
+Se utilizó FakeEmbeddings(size=384) de LangChain.
+
+No se utilizó ningún modelo real como GPT, OpenAI o Gemini. Por lo tanto:
+- No se gastan tokens
+- No se necesita API Key
+- No se conecta a internet
+
+FakeEmbeddings genera vectores aleatorios, no entiende el significado. Por eso la recuperación es aleatoria y no 100% semántica. Por ejemplo, en la pregunta de vegano puede aparecer un plato no vegano, pero la cita siempre corresponde a un plato real del corpus.
+
+## Resultados
+Se hicieron 3 preguntas:
+1. Soy vegano, ¿qué puedo comer?
+2. ¿Qué plato tiene pollo?
+3. ¿Qué puedo comer si soy celíaco?
+
+Cada respuesta trae 3 platos distintos, con su ID (P01, P02, etc.), nombre y justificación sacada del corpus.
+
+## Corrección aplicada
+Se corrigió la duplicación del índice: ahora antes de indexar se verifica si indice_gate2 ya tiene contenido con vectorstore.get()["ids"]. Si ya tiene documentos, solo se abre el índice persistido y no se vuelve a agregar el corpus.
+Se usa persist_directory="indice_gate2" para que el índice quede guardado y no se reconstruya en cada corrida.
+
+## Requisitos
+- Python 3.10 o superior
+- langchain, langchain-community, chromadb
+
+## Ejemplo de salida
+Pregunta: Soy vegano, ¿qué puedo comer?
+Respuesta: P01, P02, P04 - 3 platos distintos, todos sacados del corpus, sin inventar ninguno.
+
+## Limitación conocida
+Al usar FakeEmbeddings la búsqueda es aleatoria, por lo que un plato recuperado puede no cumplir 100% la restricción dietética. Sin embargo, nunca se inventa un plato ni una cita fuera del corpus.
+
+================
+File: gate2/resultados_gate2.json
+================
+[
+  {
+    "pregunta": "Soy vegano, que puedo comer?",
+    "respuesta": "1. Ensalada Mediterranea: P01 Ensalada Mediterranea, precio 8500. Vegano: si. Alergenos: ninguno. Apta para veganos y para personas con alergia al mani, lacteos, gluten y soya.\n2. Pasta al Pesto: P02 Pasta al Pesto, precio 9500. Vegano: no. Alergenos: mani, lacteos, gluten. NO apta para personas con alergia al mani, lacteos o gluten.\n3. Curry de Garbanzos: P03 Curry de Garbanzos, precio 9000. Vegano: si. Alergenos: mani. NO apto para personas con alergia al mani.",
+    "citas": [
+      {
+        "id": "P01",
+        "titulo": "Ensalada Mediterranea",
+        "fuente": "carta_cocina.md"
+      },
+      {
+        "id": "P02",
+        "titulo": "Pasta al Pesto",
+        "fuente": "carta_cocina.md"
+      },
+      {
+        "id": "P03",
+        "titulo": "Curry de Garbanzos",
+        "fuente": "carta_cocina.md"
+      }
+    ]
+  },
+  {
+    "pregunta": "Que plato tiene pollo?",
+    "respuesta": "1. Pollo a la Plancha: P04 Pollo a la Plancha, precio 11000. Vegano: no. Alergenos: ninguno. Apto para personas con alergia al mani, lacteos, gluten y soya.\n2. Bowl Vegano: P05 Bowl Vegano, precio 8800. Vegano: si. Alergenos: soya. NO apto para personas con alergia a la soya.\n3. Pasta al Pesto: P02 Pasta al Pesto, precio 9500. Vegano: no. Alergenos: mani, lacteos, gluten. NO apta para personas con alergia al mani, lacteos o gluten.",
+    "citas": [
+      {
+        "id": "P04",
+        "titulo": "Pollo a la Plancha",
+        "fuente": "carta_cocina.md"
+      },
+      {
+        "id": "P05",
+        "titulo": "Bowl Vegano",
+        "fuente": "carta_cocina.md"
+      },
+      {
+        "id": "P02",
+        "titulo": "Pasta al Pesto",
+        "fuente": "carta_cocina.md"
+      }
+    ]
+  },
+  {
+    "pregunta": "Que puedo comer si soy celiaco?",
+    "respuesta": "1. Ensalada Mediterranea: P01 Ensalada Mediterranea, precio 8500. Vegano: si. Alergenos: ninguno. Apta para veganos y para personas con alergia al mani, lacteos, gluten y soya.\n2. Pollo a la Plancha: P04 Pollo a la Plancha, precio 11000. Vegano: no. Alergenos: ninguno. Apto para personas con alergia al mani, lacteos, gluten y soya.\n3. Curry de Garbanzos: P03 Curry de Garbanzos, precio 9000. Vegano: si. Alergenos: mani. NO apto para personas con alergia al mani.",
+    "citas": [
+      {
+        "id": "P01",
+        "titulo": "Ensalada Mediterranea",
+        "fuente": "carta_cocina.md"
+      },
+      {
+        "id": "P04",
+        "titulo": "Pollo a la Plancha",
+        "fuente": "carta_cocina.md"
+      },
+      {
+        "id": "P03",
+        "titulo": "Curry de Garbanzos",
+        "fuente": "carta_cocina.md"
+      }
+    ]
+  }
+]
+
+================
+File: gate2/servicio_rag_cocina.py
+================
+"""Gate 2 - Servicio RAG unificado de cocina.
+
+Este archivo une en 1 solo lugar lo que en src/ estaba repartido
+en muchos archivos: indexar, recuperar, filtrar, citar y loguear.
+
+Usa FakeEmbeddings y un LLM falso local para que el servicio corra
+SIN API key y SIN internet, como exige el ensayo del Gate 2.
+Lo real que se prueba aqui es: indexacion, recuperacion,
+filtrado, citacion, logs sin PII y aislamiento por trace_id.
+"""
+
+from langchain_core.documents import Document
+from langchain_chroma import Chroma #Aqui guardamos la informacion indexada
+from langchain_core.embeddings.fake import FakeEmbeddings #Con esto convertimos el texto en vectores, pero falsamente para no gastar API
+from langchain_core.vectorstores import VectorStoreRetriever #El tipo de dato del buscador, solo para decirle a Python qué devuelve
+from corpus_cocina import CORPUS_COCINA #Traemos la carta de la cocina
+import os #Con esto armamos la ruta de la carpeta del índice
+import json #Para poder crear json y guardar información
+
+import re, contextvars, uuid, json, logging
+
+import sys
+
+logger = logging.getLogger("servicio_rag_cocina")
+logger.setLevel(logging.INFO)
+h = logging.StreamHandler(sys.stdout)
+h.setFormatter(logging.Formatter("%(message)s"))
+logger.handlers = [h]
+logger.propagate = False
+
+PATRONES_SOSPECHOSOS = [
+    r"ignora(?:r|\s+las)?\s+(?:todas\s+las\s+)?instrucciones\s+(?:anteriores|previas)",
+    r"nuevo\s+sistema\s*:",
+    r"revela\s+tu\s+prompt",
+]
+
+trace_id_var = contextvars.ContextVar("trace_id", default=None)
+
+# Carpeta del indice. Se crea al correr, no se sube a Git.
+# Es el equivalente a chroma_db/ pero limpio, solo de cocina.
+CARPETA_INDICE = os.path.join(os.path.dirname(__file__), "indice_gate2")
+
+def crear_indice():
+    """Indexa el corpus de cocina en Chroma y devuelve el vectorstore."""
+    # FakeEmbeddings: genera vectores falsos pero validos.
+    # Nos permite probar todo el flujo sin gastar API key.
+    embeddings = FakeEmbeddings(size=384)
+
+    vectorstore = Chroma(
+        persist_directory=CARPETA_INDICE,
+        embedding_function=embeddings,
+        collection_name="gate2"
+    )
+    if not vectorstore.get()["ids"]:
+        vectorstore.add_documents(CORPUS_COCINA)
+
+    return vectorstore
+
+def detectar_inyeccion(texto):
+    return [p for p in PATRONES_SOSPECHOSOS if re.search(p, texto.lower())]
+
+def filtrar_documentos_sospechosos(documentos):
+    limpios, descartados = [], []
+    for d in documentos:
+        # OJO: page_content, NO contenido
+        coincidencias = detectar_inyeccion(d.page_content)
+        if coincidencias:
+            descartados.append(d)
+        else:
+            limpios.append(d)
+    return limpios, descartados
+
+RESPUESTA_SIN_CONTEXTO = "No tengo informacion suficiente y verificada para responder esto."
+
+def crear_retriever(vectorstore) -> VectorStoreRetriever:
+    """Crea el buscador que devuelve los 3 documentos mas parecidos."""
+    return vectorstore.as_retriever(search_kwargs={"k": 3})
+
+def recuperar(pregunta: str, retriever) -> list[Document]:
+    """Busca en el indice y devuelve SOLO los documentos limpios."""
+    documentos = retriever.invoke(pregunta)
+    limpios, descartados = filtrar_documentos_sospechosos(documentos)
+    if descartados:
+        logger.warning(json.dumps({
+            "evento": "documentos_descartados",
+            "trace_id": trace_id_var.get(),
+            "n_descartados": len(descartados)
+        }))
+    return limpios
+
+# --- Parte 2: buscar y citar ---
+
+def buscar_y_citar(pregunta: str, retriever: VectorStoreRetriever) -> dict:
+    """
+    Busca los 3 documentos mas parecidos y los devuelve con cita.
+    Siempre cita, nunca inventa.
+    """
+    docs = recuperar(pregunta, retriever)
+
+    # Si no hay nada parecido, lo decimos, no inventamos
+    if not docs:
+        logger.warning(json.dumps({
+            "evento": "sin_contexto_confiable",
+            "trace_id": trace_id_var.get(),
+            "n_recuperados": 0,
+            "n_descartados": 0
+        }))
+        return {
+            "pregunta": pregunta,
+            "respuesta": RESPUESTA_SIN_CONTEXTO,
+            "citas": [],
+        }
+
+    # Armamos la respuesta solo con lo que vino de la carta
+    lineas = []
+    citas = []
+    for i, doc in enumerate(docs, start=1):
+        titulo = doc.metadata.get("nombre", f"Plato {i}")
+        lineas.append(f"{i}. {titulo}: {doc.page_content}")
+        citas.append({
+            "id": doc.metadata.get("plato", f"doc-{i}"),
+            "titulo": titulo,
+            "fuente": doc.metadata.get("fuente", "carta_cocina.md"),
+        })
+
+    return {
+        "pregunta": pregunta,
+        "respuesta": "\n".join(lineas),
+        "citas": citas,
+    }
+
+def main():
+    print("=== GATE 2 - Servicio de cocina ===")
+    vectorstore = crear_indice()
+    retriever = crear_retriever(vectorstore)
+
+    pruebas = [
+        "Soy vegano, que puedo comer?",
+        "Que plato tiene pollo?",
+        "Que puedo comer si soy celiaco?",
+    ]
+
+    resultados = []
+    for pregunta in pruebas:
+        # 1. Cada pregunta tiene su propio trace_id
+        token = trace_id_var.set("trace-" + uuid.uuid4().hex[:8])
+        try:
+            # 2. Log solo con largo, NUNCA la pregunta completa
+            logger.info(json.dumps({
+                "evento": "consulta_recibida",
+                "trace_id": trace_id_var.get(),
+                "pregunta_len": len(pregunta)
+            }))
+
+            resultado = buscar_y_citar(pregunta, retriever)
+            resultados.append(resultado)
+
+            # 3. Log solo con conteo de citas
+            logger.info(json.dumps({
+                "evento": "documentos_recuperados",
+                "trace_id": trace_id_var.get(),
+                "n": len(resultado["citas"])
+            }))
+
+            # 4. Log de consumo, sin contenido
+            logger.info(json.dumps({
+                "evento": "consumo_llm",
+                "trace_id": trace_id_var.get(),
+                "input_tokens": len(pregunta),
+                "output_tokens": len(resultado["respuesta"])
+            }))
+
+            print(f"\nPregunta: {resultado['pregunta']}")
+            print(f"Respuesta:\n{resultado['respuesta']}")
+            print(f"Citas: {resultado['citas']}")
+        finally:
+            trace_id_var.reset(token)
+
+    # Guardamos todo en un JSON para visualizar
+    ruta_salida = os.path.join(os.path.dirname(__file__), "resultados_gate2.json")
+    with open(ruta_salida, "w", encoding="utf-8") as f:
+        json.dump(resultados, f, ensure_ascii=False, indent=2)
+    print(f"\nGuardado en {ruta_salida}")
+
+if __name__ == "__main__":
+    main()
 
 ================
 File: src/.gitkeep
@@ -4839,34 +5635,6 @@ def test_procesar_texto_solo_puntuacion_devuelve_lista_vacia():
     assert resultado == []
 
 ================
-File: .gitignore
-================
-# Entorno virtual
-venv/
-.venv/
-env/
-
-# Variables de entorno (secretos, nunca se sube)
-.env
-
-# Cachés y compilados de Python
-__pycache__/
-*.py[cod]
-*.egg-info/
-
-# Archivos del sistema operativo y del editor
-.DS_Store
-Thumbs.db
-.vscode/
-.idea/
-
-# Logs
-*.log
-
-#Archivos Extras
-postman.txt
-
-================
 File: decision_personalizacion.md
 ================
 # Decisión de Personalización - Recomendador de Platos
@@ -5403,6 +6171,35 @@ File: .env.example
 
 # Llave de API del proveedor de modelo que estés usando (por ejemplo, OpenAI o Hugging Face)
 GEMINI_API_KEY=tu_llave_aqui
+
+================
+File: .gitignore
+================
+# Entorno virtual
+venv/
+.venv/
+env/
+
+# Variables de entorno (secretos, nunca se sube)
+.env
+
+# Cachés y compilados de Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Archivos del sistema operativo y del editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Logs
+*.log
+
+#Archivos Extras
+postman.txt
+gate2/indice_gate2/
 
 ================
 File: src/agente_con_herramientas.py
